@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-02
+
+### Fixed
+- 修复在设置窗口中保存新配置无法即时生效的问题
+
+### Changed
+- 日志系统统一改用 `Microsoft.Extensions.Logging`（MEL）
+- 使用 pubxml 统一进行打包策略管理
+- 分别提供自包含与框架依赖的版本
+- StuOaMonitor.Core 禁用 NuGet 打包
+- `Directory.Build.props` 的 `<Version>` 成为唯一存储源，`Version.cs` 重构为版本只读器
+- 为`SettingsWindow`加入日志输出
+- 新消息检查统一使用`OaService`中的门控，确保同一时间不会有重复的检查操作
+- 完善docstring
+- 更换全新的程序图标，补齐多尺寸帧
+
 ## [1.0.0] - 2026-11-26
 
 ### Added
@@ -23,5 +39,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - WPF 与 Core 解耦，Core 可以独立复用
 - 支持 Windows 10 / 11，支持 x64 / x86 / ARM64，使用自包含发布，目标机器无需额外安装 .NET
 
-[Unreleased]: https://github.com/302Leaves/STU-OA-Monitor/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/302Leaves/STU-OA-Monitor/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/302Leaves/STU-OA-Monitor/releases/tag/v1.0.1
 [1.0.0]: https://github.com/302Leaves/STU-OA-Monitor/releases/tag/v1.0.0

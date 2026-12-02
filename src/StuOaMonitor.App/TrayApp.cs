@@ -7,6 +7,8 @@ using System.Windows.Media.Imaging;
 using H.NotifyIcon;
 using H.NotifyIcon.Core;
 
+using Microsoft.Extensions.Logging;
+
 namespace StuOaMonitor;
 
 /// <summary>
@@ -16,12 +18,14 @@ namespace StuOaMonitor;
 /// </summary>
 public class TrayApp : INotificationBackend, IDisposable
 {
-    private readonly Logger _logger = AppLog.GetLogger("stu-oa.tray");
+    private readonly ILogger _logger;
     private readonly TaskbarIcon _tray;
     private bool _disposed;
 
-    public TrayApp(string tooltip, Action onClick, Action onQuit, Action? onMenuCheck = null)
+    public TrayApp(string tooltip, Action onClick, Action onQuit, Action? onMenuCheck, ILogger<TrayApp> logger)
     {
+        _logger = logger;
+
         // ---- 右键菜单（纯 WPF ContextMenu）----
         var menu = new ContextMenu();
 
@@ -73,7 +77,7 @@ public class TrayApp : INotificationBackend, IDisposable
         {
             // 如果 app.ico 不存在或加载失败，直接返回 null
             // TaskbarIcon 会使用其内置的默认图标，避免我们手动创建 InteropBitmap
-            _logger.Warning("未能加载 app.ico，使用默认托盘图标。");
+            _logger.LogWarning("未能加载 app.ico，使用默认托盘图标。");
             return null;
         }
     }
@@ -81,7 +85,7 @@ public class TrayApp : INotificationBackend, IDisposable
     private void SafeInvoke(Action? cb, string label)
     {
         try { cb?.Invoke(); }
-        catch (Exception e) { _logger.Warning($"callback error ({label}): {e.Message}"); }
+        catch (Exception e) { _logger.LogWarning($"callback error ({label}): {e.Message}"); }
     }
 
     /// <summary>显示气泡 / Toast 通知（Win10/11 以系统 Toast 呈现）。</summary>
@@ -98,7 +102,7 @@ public class TrayApp : INotificationBackend, IDisposable
         }
         catch (Exception e)
         {
-            _logger.Warning($"show_balloon 异常: {e.Message}");
+            _logger.LogWarning($"show_balloon 异常: {e.Message}");
             return false;
         }
     }

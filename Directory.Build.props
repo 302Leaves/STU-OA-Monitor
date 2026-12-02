@@ -7,11 +7,19 @@
 
 		<ArtifactsPath>$(MSBuildThisFileDirectory)build</ArtifactsPath>
 
+		<!-- 不自动生成 AssemblyInfo，现代SDK风格默认，显式写出来更稳 -->
+        <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
 	</PropertyGroup>
 
 	<PropertyGroup Condition="'$(Configuration)' == 'Release'">
 		<DebugSymbols>false</DebugSymbols>
 		<DebugType>none</DebugType>
+		<!-- Release 优化，适合桌面程序 -->
+        <Optimize>true</Optimize>
 	</PropertyGroup>
+
+    <PropertyGroup>
+        <Version>1.0.1</Version>
+    </PropertyGroup>
 
 </Project>

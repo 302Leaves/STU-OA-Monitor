@@ -1,91 +1,209 @@
-using System.IO;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Text;
 
 namespace StuOaMonitor;
 
-public enum LogLevel
+public static class AppLog
 {
-    Debug = 10,
-    Info = 20,
-    Warning = 30,
-    Error = 40,
-    Critical = 50,
+    private static ILoggerFactory _factory = NullLoggerFactory.Instance;
+
+    /// <summary>
+    /// 获取 logger 对象，用于无法实例化的 static 类
+    /// </summary>
+    /// <param name="category">logger名</param>
+    /// <returns></returns>
+    public static ILogger GetLogger(string category) => _factory.CreateLogger(category);
+
+    /// <summary>
+    /// 获取 logger 对象，用于可实例化的类
+    /// </summary>
+    /// <typeparam name="T">类名，将被用作 logger 名</typeparam>
+    /// <returns></returns>
+    public static ILogger<T> GetLogger<T>() => _factory.CreateLogger<T>();
+
+    /// <summary>
+    /// 设置日志工厂
+    /// </summary>
+    /// <param name="factory"></param>
+    public static void SetFactory(ILoggerFactory factory) => _factory = factory;
+
+    /// <summary>
+    /// 将日志等级字符串转换为 LogLevel 日志等级
+    /// </summary>
+    /// <param name="s"></param>
+    /// <param name="fallback"></param>
+    /// <returns></returns>
+    public static LogLevel ParseString2Level(string? s, LogLevel fallback = LogLevel.Information)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return fallback;
+
+        var text = s.Trim().ToUpperInvariant();
+        if (text == "WARN") text = "WARNING";
+        if (text == "FATAL") text = "CRITICAL";
+
+        // 屏蔽纯数字写法（Enum.TryParse 会把 "3" 解析成 Warning，容易误配）
+        if (char.IsDigit(text[0])) return fallback;
+
+        if (!Enum.TryParse<LogLevel>(text, ignoreCase: true, out var level)) return fallback;
+
+        // None 会让所有日志静默消失，不视为合法配置
+        if (level == LogLevel.None) return fallback;
+
+        return level;
+    }
+
+    /// <summary>
+    /// 将 LogLevel 日志等级转换为字符串
+    /// </summary>
+    /// <param name="level"></param>
+    /// <returns></returns>
+    public static string ParseLevel2String(LogLevel level) => level switch
+    {
+        LogLevel.Trace => "TRACE",
+        LogLevel.Debug => "DEBUG",
+        LogLevel.Information => "INFO",
+        LogLevel.Warning => "WARNING",
+        LogLevel.Error => "ERROR",
+        LogLevel.Critical => "CRITICAL",
+        LogLevel.None => "NONE",
+        _ => "INFO",   // 非法枚举值兜底
+    };
 }
 
 /// <summary>
-/// 日志配置模块：级别常量别名，等价于 python logging.*
+/// MEL Provider，复刻原AppLog行为：控制台 + 简单文件追加，无轮转
 /// </summary>
-public static class AppLog
+public class AppLogProvider : ILoggerProvider
 {
-    public static readonly Dictionary<string, LogLevel> LevelMap = new()
+    private readonly LogLevel _minLevel;
+    private readonly StreamWriter? _fileWriter;
+    private readonly object _lock = new();
+
+    /// <param name="minLevel">最低输出级别</param>
+    /// <param name="logFilename">日志文件路径；null则不输出文件</param>
+    public AppLogProvider(LogLevel minLevel, string? logFilename)
     {
-        ["DEBUG"] = LogLevel.Debug,
-        ["INFO"] = LogLevel.Info,
-        ["WARNING"] = LogLevel.Warning,
-        ["ERROR"] = LogLevel.Error,
-        ["CRITICAL"] = LogLevel.Critical,
-    };
-
-    private const string LogFormat = "[{0}][{1}][{2}]\t{3}";
-    private const string DateFmt = "yyyy-MM-dd HH:mm:ss";
-
-    private static LogLevel _minLevel = LogLevel.Info;
-    private static StreamWriter? _fileWriter;
-    private static bool _setup;
-    private static readonly object _lock = new();
-
-    /// <summary>日志初始化，只在程序入口调用</summary>
-    public static void Setup(LogLevel level, string? logFilename = "oa_monitor.log")
-    {
-        if (_setup) return;      // 防止重复初始化（等价于 python: if handlers: return）
-        _setup = true;
-        _minLevel = level;
+        _minLevel = minLevel;
         if (!string.IsNullOrEmpty(logFilename))
         {
             try
             {
+                var dir = Path.GetDirectoryName(logFilename);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
                 _fileWriter = new StreamWriter(logFilename, append: true, encoding: Encoding.UTF8)
                 {
-                    AutoFlush = true,
+                    AutoFlush = true
                 };
             }
-            catch { _fileWriter = null; }
+            catch
+            {
+                _fileWriter = null;
+            }
         }
     }
 
-    public static Logger GetLogger(string name) => new(name);
-
-    internal static void Write(LogLevel level, string loggerName, string message)
+    public ILogger CreateLogger(string categoryName)
     {
-        if (level < _minLevel) return;
-        var line = string.Format(LogFormat,
-            DateTime.Now.ToString(DateFmt), LevelToString(level), loggerName, message);
-        lock (_lock)
-        {
-            try { Console.WriteLine(line); } catch { }
-            try { _fileWriter?.WriteLine(line); } catch { }
-        }
+        return new AppLogMELLogger(categoryName, _minLevel, _fileWriter, _lock);
     }
 
-    private static string LevelToString(LogLevel l) => l switch
+    public void Dispose()
     {
-        LogLevel.Debug => "DEBUG",
-        LogLevel.Info => "INFO",
-        LogLevel.Warning => "WARNING",
-        LogLevel.Error => "ERROR",
-        LogLevel.Critical => "CRITICAL",
-        _ => "INFO",
-    };
+        _fileWriter?.Flush();
+        _fileWriter?.Dispose();
+    }
 }
 
-public sealed class Logger
+internal class AppLogMELLogger : ILogger
 {
-    private readonly string _name;
-    internal Logger(string name) { _name = name; }
+    private readonly string _categoryName;
+    private readonly LogLevel _minLevel;
+    private readonly StreamWriter? _fileWriter;
+    private readonly object _lock;
+    private const string DateFmt = "yyyy-MM-dd HH:mm:ss";
 
-    public void Debug(string msg) => AppLog.Write(LogLevel.Debug, _name, msg);
-    public void Info(string msg) => AppLog.Write(LogLevel.Info, _name, msg);
-    public void Warning(string msg) => AppLog.Write(LogLevel.Warning, _name, msg);
-    public void Error(string msg) => AppLog.Write(LogLevel.Error, _name, msg);
-    public void Critical(string msg) => AppLog.Write(LogLevel.Critical, _name, msg);
+    public AppLogMELLogger(string categoryName, LogLevel minLevel, StreamWriter? fileWriter, object @lock)
+    {
+        _categoryName = categoryName;
+        _minLevel = minLevel;
+        _fileWriter = fileWriter;
+        _lock = @lock;
+    }
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull
+    {
+        return null; // 暂不实现Scope，和原AppLog对齐
+        // return NullLoggerScope.Instance;
+    }
+
+    public bool IsEnabled(LogLevel logLevel)
+    {
+        return logLevel >= _minLevel;
+    }
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+    {
+        if (!IsEnabled(logLevel)) return;
+        if (formatter == null) return;
+
+        string message = formatter(state, exception);
+        string levelStr = AppLog.ParseLevel2String(logLevel);
+        var sb = new StringBuilder();
+        sb.Append($"[{DateTime.Now.ToString(DateFmt)}][{levelStr}][{_categoryName}]\t{message}");
+        if (exception != null)
+        {
+            sb.AppendLine();
+            sb.Append(exception.ToString());
+        }
+
+        string line = sb.ToString();
+        lock (_lock)
+        {
+            try
+            {
+                Console.WriteLine(line);
+            }
+            catch
+            {
+                // 和原版一致：写入异常静默吞掉
+            }
+            try
+            {
+                _fileWriter?.WriteLine(line);
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private static string MapLevelToString(LogLevel level)
+    {
+        return level switch
+        {
+            LogLevel.Debug => "DEBUG",
+            LogLevel.Information => "INFO",
+            LogLevel.Warning => "WARNING",
+            LogLevel.Error => "ERROR",
+            LogLevel.Critical => "CRITICAL",
+            _ => "INFO"
+        };
+    }
+}
+
+/// <summary>
+/// 扩展方法，方便在MEL的ILoggingBuilder注册本Provider
+/// </summary>
+public static class AppLogProviderExtensions
+{
+    /// <param name="builder"></param>
+    /// <param name="minLevel">最低日志级别</param>
+    /// <param name="logFilename">日志文件路径，传null不输出文件</param>
+    /// <returns></returns>
+    public static ILoggingBuilder AddAppLog(this ILoggingBuilder builder, LogLevel minLevel, string? logFilename = "oa_monitor.log")
+    {
+        builder.AddProvider(new AppLogProvider(minLevel, logFilename));
+        return builder;
+    }
 }

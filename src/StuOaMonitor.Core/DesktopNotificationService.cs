@@ -1,11 +1,28 @@
+using Microsoft.Extensions.Logging;
+
 namespace StuOaMonitor;
 
 /// <summary>数据模型：OA 通知条目</summary>
 public class OaItem
 {
+    /// <summary>
+    /// 日期
+    /// </summary>
     public string? Date { get; set; }
+
+    /// <summary>
+    /// 标题
+    /// </summary>
     public string? Title { get; set; }
+
+    /// <summary>
+    /// 网页链接
+    /// </summary>
     public string? Url { get; set; }
+
+    /// <summary>
+    /// 发布部门
+    /// </summary>
     public string? Department { get; set; }
 }
 
@@ -21,11 +38,27 @@ public interface INotificationBackend
 /// </summary>
 public class DesktopNotificationService
 {
+    /// <summary>
+    /// 通知标题最大长度
+    /// </summary>
     public const int MaxTitle = 63;
+
+    /// <summary>
+    /// 通知正文最大长度
+    /// </summary>
     public const int MaxBody = 255;
 
-    private readonly Logger _logger = AppLog.GetLogger("stu-oa.notification");
+    private readonly ILogger<DesktopNotificationService> _logger;
+
+    /// <summary>
+    /// 后端
+    /// </summary>
     private INotificationBackend? _backend;
+
+    public DesktopNotificationService(ILogger<DesktopNotificationService> logger)
+    {
+        _logger = logger;
+    }
 
     public INotificationBackend? Backend
     {
@@ -33,7 +66,7 @@ public class DesktopNotificationService
         set
         {
             _backend = value;
-            _logger.Debug(value == null
+            _logger.LogDebug(value == null
                 ? "通知后端已置为 None，通知将被禁用"
                 : "通知后端已设置完毕");
         }
@@ -41,11 +74,17 @@ public class DesktopNotificationService
 
     public bool IsAvailable => _backend != null;
 
+    /// <summary>
+    /// 发送系统通知
+    /// </summary>
+    /// <param name="title"></param>
+    /// <param name="message"></param>
+    /// <returns></returns>
     public bool Show(string title, string message)
     {
         if (!IsAvailable)
         {
-            _logger.Debug("通知后端未就绪，跳过通知");
+            _logger.LogDebug("通知后端未就绪，跳过通知");
             return false;
         }
 
@@ -57,42 +96,52 @@ public class DesktopNotificationService
         if (safeMsg.Length > MaxBody) safeMsg = safeMsg[..MaxBody];
 
         if (rawTitle.Length > MaxTitle)
-            _logger.Debug($"通知标题被截断，原始长度{rawTitle.Length}，截断至{MaxTitle}字符");
+            _logger.LogDebug($"通知标题被截断，原始长度{rawTitle.Length}，截断至{MaxTitle}字符");
         if (rawMsg.Length > MaxBody)
-            _logger.Debug($"通知内容被截断，原始长度{rawMsg.Length}，截断至{MaxBody}字符");
+            _logger.LogDebug($"通知内容被截断，原始长度{rawMsg.Length}，截断至{MaxBody}字符");
 
         try
         {
             var ok = _backend!.ShowBalloon(safeTitle, safeMsg);
-            if (ok) _logger.Info($"桌面通知已发送|title:{safeTitle}|msg:{safeMsg}");
-            else _logger.Warning($"桌面通知底层调用返回失败|title:{safeTitle}");
+            if (ok) _logger.LogInformation($"桌面通知已发送|title:{safeTitle}|msg:{safeMsg}");
+            else _logger.LogWarning($"桌面通知底层调用返回失败|title:{safeTitle}");
             return ok;
         }
         catch (Exception e)
         {
-            _logger.Warning($"发送桌面通知发生异常: {e.Message}");
+            _logger.LogWarning($"发送桌面通知发生异常: {e.Message}");
             return false;
         }
     }
 
+    /// <summary>
+    /// 新消息通知
+    /// 整合消息后，调用 Show 函数发送系统通知
+    /// </summary>
+    /// <param name="items"></param>
+    /// <returns></returns>
     public bool NotifyNewOaItems(List<OaItem> items)
     {
         if (items == null || items.Count == 0)
         {
-            _logger.Debug("notify_new_oa_items 函数传入空条目列表,不弹出通知");
+            _logger.LogDebug("notify_new_oa_items 函数传入空条目列表,不弹出通知");
             return false;
         }
         const string title = "OA 新通知";
         var body = items.Count == 1
             ? (items[0].Title ?? "")
             : $"{(items[0].Title ?? "")} 等 {items.Count} 条";
-        _logger.Debug($"准备触发OA新通知，共{items.Count}条");
+        _logger.LogDebug($"准备触发OA新通知，共{items.Count}条");
         return Show(title, body);
     }
 
+    /// <summary>
+    /// 调用 Show 发送测试的系统通知
+    /// </summary>
+    /// <returns></returns>
     public bool NotifyTest()
     {
-        _logger.Debug("触发测试桌面通知");
+        _logger.LogDebug("触发测试桌面通知");
         return Show("OA 通知监控 · 测试", "这是一条测试通知。点击可打开窗口。");
     }
 }

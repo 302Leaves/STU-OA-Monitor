@@ -1,8 +1,13 @@
+/*
+ * OA 网页抓取模块
+ */
+
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Logging;
 
 namespace StuOaMonitor;
 
@@ -17,7 +22,7 @@ public static class OaFetcher
                                      "AppleWebKit/537.36 (KHTML, like Gecko) " +
                                      "Chrome/110.0.0.0 Safari/537.36";
 
-    private static readonly Logger _logger = AppLog.GetLogger("stu-oa.fetcher");
+    private static readonly ILogger _logger = AppLog.GetLogger("StuOaMonitor.OaFetcher");
 
     private static readonly Regex DateRe = new(
         @"(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})",
@@ -135,12 +140,12 @@ public static class OaFetcher
             }
             catch (Exception e)
             {
-                _logger.Warning($"[警告] 第 {pageIndex} 页请求失败（尝试 {attempt + 1}/3）：{e.Message}");
+                _logger.LogWarning($"[警告] 第 {pageIndex} 页请求失败（尝试 {attempt + 1}/3）：{e.Message}");
                 if (attempt < 2)
                     await Task.Delay(1000 << attempt).ConfigureAwait(false);   // 1s / 2s
             }
         }
-        _logger.Warning($"[警告] 第 {pageIndex} 页请求失败（已重试 3 次）");
+        _logger.LogWarning($"[警告] 第 {pageIndex} 页请求失败（已重试 3 次）");
         return new List<string>();
     }
 

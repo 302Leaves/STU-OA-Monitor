@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.IO;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -15,11 +16,36 @@ public static class Config
     public const string ConfigDir = "config";
     public static readonly string ConfigPath = Path.Combine(ConfigDir, "config.json");
 
+    /// <summary>
+    /// 获取默认配置信息
+    /// </summary>
+    /// <returns>默认配置字典</returns>
     private static Dictionary<string, JsonNode?> Defaults() => new()
     {
         ["earliest_date"] = "",   // YYYY-MM-DD；空字符串表示按 days 回退
         ["log_level"] = "INFO",   // DEBUG / INFO / WARNING / ERROR / CRITICAL
     };
+
+    /// <summary>
+    /// 检查，若 config/config.json 不存在，则以默认值创建一份。
+    /// 不覆盖已有文件，不修改现有内容。
+    /// </summary>
+    /// <param name="logger">可选，用于记录生成结果；传 null 则静默</param>
+    public static void EnsureExists(ILogger? logger = null)
+    {
+        if (File.Exists(ConfigPath)) return;
+
+        try
+        {
+            Save(null);   // Save(null) 会写入完整默认配置
+            logger?.LogInformation($"已生成默认配置文件：{ConfigPath}");
+        }
+        catch (Exception ex)
+        {
+            // 生成失败不应阻止程序启动；下次保存设置时会再尝试写
+            logger?.LogWarning($"生成默认配置文件失败：{ex.Message}");
+        }
+    }
 
     /// <summary>加载配置，合并默认值，保留未知 key。</summary>
     public static Dictionary<string, JsonNode?> Load()
@@ -62,6 +88,13 @@ public static class Config
         File.WriteAllText(ConfigPath, obj.ToJsonString(opts));
     }
 
+    /// <summary>
+    /// 获取指定参数
+    /// </summary>
+    /// <param name="cfg"></param>
+    /// <param name="key"></param>
+    /// <param name="defaultValue"></param>
+    /// <returns></returns>
     public static string GetString(Dictionary<string, JsonNode?> cfg, string key, string defaultValue = "")
     {
         if (cfg.TryGetValue(key, out var node) && node != null)
@@ -72,6 +105,12 @@ public static class Config
         return defaultValue;
     }
 
+    /// <summary>
+    /// 设置指定参数
+    /// </summary>
+    /// <param name="cfg"></param>
+    /// <param name="key"></param>
+    /// <param name="value"></param>
     public static void SetString(Dictionary<string, JsonNode?> cfg, string key, string value)
         => cfg[key] = JsonValue.Create(value);
 }

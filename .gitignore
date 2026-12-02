@@ -11,3 +11,5 @@ publish/
 *.log
 *.bat
 *.ps1
+*.txt
+NOTE.md

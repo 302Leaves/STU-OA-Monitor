@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Logging;
 
 namespace StuOaMonitor;
 
@@ -13,8 +14,11 @@ namespace StuOaMonitor;
 /// </summary>
 public static class Renderer
 {
-    private static readonly Logger _logger = AppLog.GetLogger("stu-oa.render");
+    private static readonly ILogger _logger = AppLog.GetLogger("StuOaMonitor.Renderer");
 
+    /// <summary>
+    /// html 模板
+    /// </summary>
     private const string HtmlTemplate = """
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -51,21 +55,38 @@ $rows
 </html>
 """;
 
+    /// <summary>
+    /// 从 HTML 中提取 &lt;a href="..."&gt; 链接的正则；
+    /// 用于旧 html 备份反向构建已见 URL 集合（见 <see cref="ExtractUrls"/>）。
+    /// </summary>
     private static readonly Regex HrefRe = new(
         "<a\\b[^>]*href=[\"']([^\"']+)[\"']",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    /// <summary>
+    /// meta/*.json 序列化选项：不转义中文（&amp;、&lt;、非 ASCII 字符原样输出），便于人工查看。
+    /// 不缩进，单行紧凑。
+    /// </summary>
     private static readonly JsonSerializerOptions MetaJsonOpt = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    /// <summary>
+    /// index.json 序列化选项：缩进格式 + 不转义中文，便于版本控制 diff 阅读。
+    /// </summary>
     private static readonly JsonSerializerOptions IndexJsonOpt = new()
     {
         WriteIndented = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    /// <summary>
+    /// 按 <see cref="OaItem.Date"/> 分组，保持原列表内顺序（即 OA 列表页的倒序）。
+    /// 日期为空的条目会被跳过，不进入任何分组。
+    /// </summary>
+    /// <param name="items">待分组的通知条目（通常为本次抓取的全量列表）</param>
+    /// <returns>日期字符串（<c>yyyy-MM-dd</c>）→ 该日条目列表的字典</returns>
     public static Dictionary<string, List<OaItem>> GroupByDate(List<OaItem> items)
     {
         var groups = new Dictionary<string, List<OaItem>>();
@@ -82,6 +103,12 @@ $rows
         return groups;
     }
 
+    /// <summary>
+    /// 从 HTML 文本中提取所有 <c>&lt;a href="..."&gt;</c> 的链接并 HTML 反转义。
+    /// 用于启动时从旧 html 文件反向恢复已见 URL 集合，作为 meta/*.json 缺失时的兜底。
+    /// </summary>
+    /// <param name="htmlText">html 文件的完整内容</param>
+    /// <returns>反转义后的 URL 集合（自动去重）</returns>
     public static HashSet<string> ExtractUrls(string htmlText)
     {
         var set = new HashSet<string>();
@@ -90,6 +117,19 @@ $rows
         return set;
     }
 
+    /// <summary>
+    /// 把某一天的通知渲染为：
+    /// <list type="bullet">
+    ///   <item><c>{outputDir}/html/{dateStr}.html</c>：静态页面</item>
+    ///   <item><c>{outputDir}/meta/{dateStr}.json</c>：该日全部 URL（正序）</item>
+    ///   <item><c>{outputDir}/index.json</c>：日期 → 条数索引（会增量合并已有条目）</item>
+    /// </list>
+    /// 条目顺序按 <see cref="OaItem"/> 列表倒序反转为「早 → 晚」。
+    /// </summary>
+    /// <param name="dateStr">日期字符串，格式 <c>yyyy-MM-dd</c></param>
+    /// <param name="items">该日的全部通知条目（列表页原顺序为倒序）</param>
+    /// <param name="outputDir">输出根目录；会自动创建 <c>html/</c> 与 <c>meta/</c> 子目录</param>
+    /// <returns>生成的 html 文件绝对路径</returns>
     public static string RenderDay(string dateStr, List<OaItem> items, string outputDir)
     {
         var htmlDir = Path.Combine(outputDir, "html");
@@ -138,7 +178,7 @@ $rows
         index[dateStr] = ordered.Count;
         File.WriteAllText(indexPath, JsonSerializer.Serialize(index, IndexJsonOpt), Encoding.UTF8);
 
-        _logger.Info($"已保存：{htmlPath} 和 {metaPath}，共 {ordered.Count} 条");
+        _logger.LogInformation($"已保存：{htmlPath} 和 {metaPath}，共 {ordered.Count} 条");
         return htmlPath;
     }
 }

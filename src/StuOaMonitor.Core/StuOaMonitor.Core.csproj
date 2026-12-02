@@ -2,16 +2,15 @@
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
 		<OutputType>Library</OutputType>
-		<Nullable>enable</Nullable>
-		<ImplicitUsings>enable</ImplicitUsings>
 		<RootNamespace>StuOaMonitor</RootNamespace>
 		<AssemblyName>StuOaMonitor.Core</AssemblyName>
 		<Platforms>x64;x86;ARM64</Platforms>
 
-		<Description>汕头大学 OA 通知监控核心库（配置、日志、抓取、渲染、业务服务）。</Description>
+		<!-- nuget 打包字段，目前不需要 -->
+		<!--<Description>汕头大学 OA 通知监控核心库（配置、日志、抓取、渲染、业务服务）。</Description>
 		<IsPackable>true</IsPackable>
-		<PackageId>StuOaMonitor.Core</PackageId>
-		<Version>1.0.0</Version>
+		<PackageId>StuOaMonitor.Core</PackageId>-->
+		<IsPackable>false</IsPackable>
 	</PropertyGroup>
 
 	<PropertyGroup Condition="'$(Platform)' == 'x64'">
@@ -23,4 +22,8 @@
 	<PropertyGroup Condition="'$(Platform)' == 'ARM64'">
 		<PlatformTarget>ARM64</PlatformTarget>
 	</PropertyGroup>
+	
+	<ItemGroup>
+	  <PackageReference Include="Microsoft.Extensions.Logging" Version="8.0.1" />
+	</ItemGroup>
 </Project>
