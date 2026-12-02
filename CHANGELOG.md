@@ -40,5 +40,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 支持 Windows 10 / 11，支持 x64 / x86 / ARM64，使用自包含发布，目标机器无需额外安装 .NET
 
 [Unreleased]: https://github.com/302Leaves/STU-OA-Monitor/compare/v1.0.1...HEAD
-[1.0.1]: https://github.com/302Leaves/STU-OA-Monitor/releases/tag/v1.0.1
+[1.0.1]: https://github.com/302Leaves/STU-OA-Monitor/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/302Leaves/STU-OA-Monitor/releases/tag/v1.0.0
