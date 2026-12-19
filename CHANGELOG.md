@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-19
+
+### Added
+- 设置窗口，加入爬取最近几天的设置选项
+- 设置窗口中爬取的最早日期设置，加入日历便于选择日期
+- 加入单实例启动判断
+- 设置中加入修改检查间隔的滑动条
+- 加入关于界面，包含版权信息与仓库链接
+- 设置界面加入日志等级的设置，且即时生效
+- 设置界面加入窗口设置选项（置顶、固定窗口大小、记录上次窗口的位置与大小）
+
+### Fixed
+- 修复`publish.ps1`中发布命令的错误
+- 修复当主窗口最小化时，在托盘点击“显示”按钮时窗口不显示的问题
+- 修复静态类使用日志输出时可能不被记录的问题
+
+### Changed
+- 加入`.editorconfig`并完善`.gitattributes`，用来统一管理文件风格
+- 将依赖包的版本集中到`Directory.Packages.props`进行管理
+- 加入`NuGet.Config`管理 NuGet 包
+- 删除设置窗口，将设置界面并入到主窗口中
+- 窗口名不再显示版本号，版本号转到关于界面显示
+- 加入`Localization`用于管理 UI 文案
+- 主窗口的居中显示由自动改为手动
+- 为`Config`, `OaService`完善日志输出
+
+### Removed
+- 删除主窗口中的`隐藏到托盘`按钮
+- 删除解析命令行参数功能
+
 ## [1.0.1] - 2026-12-02
 
 ### Fixed
@@ -39,6 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - WPF 与 Core 解耦，Core 可以独立复用
 - 支持 Windows 10 / 11，支持 x64 / x86 / ARM64，使用自包含发布，目标机器无需额外安装 .NET
 
-[Unreleased]: https://github.com/302Leaves/STU-OA-Monitor/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/302Leaves/STU-OA-Monitor/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/302Leaves/STU-OA-Monitor/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/302Leaves/STU-OA-Monitor/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/302Leaves/STU-OA-Monitor/releases/tag/v1.0.0

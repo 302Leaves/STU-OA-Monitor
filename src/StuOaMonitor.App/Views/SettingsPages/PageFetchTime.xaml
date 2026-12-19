@@ -1,0 +1,106 @@
+<Page x:Class="StuOaMonitor.Views.PageFetchTime"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Title="爬取时间设置">
+    <StackPanel Margin="20">
+        <!--
+            爬取范围有「最近若干天」和「最早日期起」两种取法，二者互斥且始终恰好生效一个：
+              · 勾选「爬取最近」      → 按天数回退：配置 earliest_date 置空、写入 days
+              · 勾选「爬取最早日期起」→ 按日期边界：写入 earliest_date，days 保留备用
+            勾选互斥、不允许全部取消、以及保存逻辑都集中在 PageFetchTime.xaml.cs，
+            这里只负责布局，避免规则散落在 XAML 触发器里难以维护。
+        -->
+        <TextBlock FontSize="14" Text="接收消息的范围" FontWeight="SemiBold"/>
+        <TextBlock FontSize="14" Text="" FontWeight="SemiBold"/>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="136"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 模式一：最近 N 天。输入框的纯数字过滤见 PageFetchTime.xaml.cs -->
+            <CheckBox x:Name="DaysCheck"
+                      Grid.Row="0" Grid.Column="0"
+                      Content="爬取最近"
+                      VerticalAlignment="Center"
+                      Checked="OnDaysCheckChanged"
+                      Unchecked="OnDaysCheckChanged"/>
+            <StackPanel Grid.Row="0" Grid.Column="1"
+                        Orientation="Horizontal"
+                        VerticalAlignment="Center">
+                <TextBox x:Name="DaysInput"
+                         Width="96"
+                         PreviewTextInput="OnDaysInputPreviewTextInput"
+                         LostFocus="OnDaysInputLostFocus"/>
+                <TextBlock Text="天（自然数）"
+                           Margin="8,0,0,0"
+                           VerticalAlignment="Center"
+                           Foreground="#777"/>
+            </StackPanel>
+
+            <!-- 模式二：最早日期。可选上限由代码设置 DisplayDateEnd（今天），只能选过去或今天 -->
+            <CheckBox x:Name="DateCheck"
+                      Grid.Row="1" Grid.Column="0"
+                      Content="爬取最早日期起"
+                      Margin="0,14,0,0"
+                      VerticalAlignment="Center"
+                      Checked="OnDateCheckChanged"
+                      Unchecked="OnDateCheckChanged"/>
+            <DatePicker x:Name="DateInput"
+                        Grid.Row="1" Grid.Column="1"
+                        Margin="0,14,0,0"
+                        Width="160"
+                        HorizontalAlignment="Left"
+                        SelectedDateChanged="OnDateSelectedChanged"/>
+        </Grid>
+
+        <TextBlock x:Name="ErrorText"
+                   Margin="0,10,0,0"
+                   Foreground="#DC2626"
+                   TextWrapping="Wrap"
+                   Visibility="Collapsed" />
+        <TextBlock x:Name="HintText"
+                   Margin="0,10,0,0"
+                   Foreground="#777"
+                   TextWrapping="Wrap" />
+        <TextBlock Margin="0,6,0,0"
+                   Foreground="#777"
+                   TextWrapping="Wrap"
+                   Text="提示：扩大日期范围后，此前未记录的历史条目会作为新通知提示一次。" />
+
+        <TextBlock FontSize="14" Text="" FontWeight="SemiBold"/>
+        <TextBlock FontSize="14" Text="检查间隔" FontWeight="SemiBold"/>
+        <Grid Margin="0,10,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0"
+                       Text="每"
+                       VerticalAlignment="Center"
+                       Foreground="#777"/>
+            <Slider x:Name="IntervalSlider"
+                      Grid.Column="1"
+                      Margin="8,0,8,0"
+                      Minimum="1"
+                      Maximum="60"
+                      TickFrequency="1"
+                      IsSnapToTickEnabled="True"
+                      LostKeyboardFocus="OnIntervalLostFocus"
+                      ValueChanged="OnIntervalChanged"
+                      VerticalAlignment="Center"/>
+            <TextBlock x:Name="IntervalValueText"
+                       Text="分钟"
+                       Grid.Column="2"
+                       VerticalAlignment="Center"
+                       Foreground="#777"
+                       MinWidth="56"/>
+        </Grid>
+    </StackPanel>
+
+</Page>

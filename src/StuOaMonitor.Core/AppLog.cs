@@ -6,6 +6,24 @@ namespace StuOaMonitor;
 
 public static class AppLog
 {
+    /// <summary>
+    /// 日志文件路径
+    /// </summary>
+    public static string? LogFilePath;
+
+    private static volatile LogLevel _minLevel = LogLevel.Information;
+
+    /// <summary>
+    /// 全局最低日志级别。
+    /// 修改后对新产生的日志立即生效：所有 <see cref="AppLogMELLogger"/> 在每次
+    /// <see cref="ILogger.IsEnabled"/> 检查时都会重新读取此值，无需重建 logger。
+    /// </summary>
+    public static LogLevel MinLevel
+    {
+        get => _minLevel;
+        set => _minLevel = value;
+    }
+
     private static ILoggerFactory _factory = NullLoggerFactory.Instance;
 
     /// <summary>
@@ -13,20 +31,21 @@ public static class AppLog
     /// </summary>
     /// <param name="category">logger名</param>
     /// <returns></returns>
-    public static ILogger GetLogger(string category) => _factory.CreateLogger(category);
+    public static ILogger GetLogger(string category) => new LateBoundLogger(category);
 
     /// <summary>
     /// 获取 logger 对象，用于可实例化的类
     /// </summary>
     /// <typeparam name="T">类名，将被用作 logger 名</typeparam>
     /// <returns></returns>
-    public static ILogger<T> GetLogger<T>() => _factory.CreateLogger<T>();
+    public static ILogger<T> GetLogger<T>() => new LateBoundLogger<T>();
 
     /// <summary>
     /// 设置日志工厂
     /// </summary>
     /// <param name="factory"></param>
-    public static void SetFactory(ILoggerFactory factory) => _factory = factory;
+    public static void SetFactory(ILoggerFactory factory)
+        => _factory = factory ?? throw new ArgumentNullException(nameof(factory));
 
     /// <summary>
     /// 将日志等级字符串转换为 LogLevel 日志等级
@@ -39,8 +58,14 @@ public static class AppLog
         if (string.IsNullOrWhiteSpace(s)) return fallback;
 
         var text = s.Trim().ToUpperInvariant();
-        if (text == "WARN") text = "WARNING";
-        if (text == "FATAL") text = "CRITICAL";
+        // 常见简写映射到 LogLevel 枚举名（Enum.TryParse 只认枚举名）
+        text = text switch
+        {
+            "WARN" => "WARNING",
+            "INFO" => "INFORMATION",
+            "FATAL" => "CRITICAL",
+            _ => text,
+        };
 
         // 屏蔽纯数字写法（Enum.TryParse 会把 "3" 解析成 Warning，容易误配）
         if (char.IsDigit(text[0])) return fallback;
@@ -69,6 +94,43 @@ public static class AppLog
         LogLevel.None => "NONE",
         _ => "INFO",   // 非法枚举值兜底
     };
+
+    /// <summary>
+    /// 按 category 名延迟绑定。每次调用才解析当前 factory 的 logger。
+    /// </summary>
+    private sealed class LateBoundLogger : ILogger
+    {
+        private readonly string _category;
+        public LateBoundLogger(string category) => _category = category;
+
+        private ILogger Inner => _factory.CreateLogger(_category);
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull
+            => Inner.BeginScope(state);
+
+        public bool IsEnabled(LogLevel logLevel) => Inner.IsEnabled(logLevel);
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+            => Inner.Log(logLevel, eventId, state, exception, formatter);
+    }
+
+    /// <summary>
+    /// 泛型版本，转发到 <see cref="ILoggerFactory.CreateLogger{T}"/>（category 自动为 T 全名）。
+    /// </summary>
+    private sealed class LateBoundLogger<T> : ILogger<T>
+    {
+        private ILogger<T> Inner => _factory.CreateLogger<T>();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull
+            => Inner.BeginScope(state);
+
+        public bool IsEnabled(LogLevel logLevel) => Inner.IsEnabled(logLevel);
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+            => Inner.Log(logLevel, eventId, state, exception, formatter);
+    }
 }
 
 /// <summary>
@@ -76,7 +138,7 @@ public static class AppLog
 /// </summary>
 public class AppLogProvider : ILoggerProvider
 {
-    private readonly LogLevel _minLevel;
+    // private readonly LogLevel _minLevel;
     private readonly StreamWriter? _fileWriter;
     private readonly object _lock = new();
 
@@ -84,13 +146,20 @@ public class AppLogProvider : ILoggerProvider
     /// <param name="logFilename">日志文件路径；null则不输出文件</param>
     public AppLogProvider(LogLevel minLevel, string? logFilename)
     {
-        _minLevel = minLevel;
+        // 关键：由 Provider 构造时把配置值写入全局静态字段。
+        // 运行期由 PageLogSetting 直接改 AppLog.MinLevel，无需重建 Provider。
+        AppLog.MinLevel = minLevel;
+
         if (!string.IsNullOrEmpty(logFilename))
         {
             try
             {
                 var dir = Path.GetDirectoryName(logFilename);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+                // AppLog静态类中持有
+                AppLog.LogFilePath = logFilename;
+
                 _fileWriter = new StreamWriter(logFilename, append: true, encoding: Encoding.UTF8)
                 {
                     AutoFlush = true
@@ -105,7 +174,7 @@ public class AppLogProvider : ILoggerProvider
 
     public ILogger CreateLogger(string categoryName)
     {
-        return new AppLogMELLogger(categoryName, _minLevel, _fileWriter, _lock);
+        return new AppLogMELLogger(categoryName, _fileWriter, _lock);
     }
 
     public void Dispose()
@@ -118,15 +187,13 @@ public class AppLogProvider : ILoggerProvider
 internal class AppLogMELLogger : ILogger
 {
     private readonly string _categoryName;
-    private readonly LogLevel _minLevel;
     private readonly StreamWriter? _fileWriter;
     private readonly object _lock;
     private const string DateFmt = "yyyy-MM-dd HH:mm:ss";
 
-    public AppLogMELLogger(string categoryName, LogLevel minLevel, StreamWriter? fileWriter, object @lock)
+    public AppLogMELLogger(string categoryName, StreamWriter? fileWriter, object @lock)
     {
         _categoryName = categoryName;
-        _minLevel = minLevel;
         _fileWriter = fileWriter;
         _lock = @lock;
     }
@@ -137,10 +204,12 @@ internal class AppLogMELLogger : ILogger
         // return NullLoggerScope.Instance;
     }
 
+    /// <summary>
+    /// 是否启用指定级别。每次调用都动态读取 <see cref="AppLog.MinLevel"/>，
+    /// 因此运行期修改日志级别会立即生效。
+    /// </summary>
     public bool IsEnabled(LogLevel logLevel)
-    {
-        return logLevel >= _minLevel;
-    }
+        => logLevel >= AppLog.MinLevel;
 
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
     {
@@ -176,19 +245,6 @@ internal class AppLogMELLogger : ILogger
             {
             }
         }
-    }
-
-    private static string MapLevelToString(LogLevel level)
-    {
-        return level switch
-        {
-            LogLevel.Debug => "DEBUG",
-            LogLevel.Information => "INFO",
-            LogLevel.Warning => "WARNING",
-            LogLevel.Error => "ERROR",
-            LogLevel.Critical => "CRITICAL",
-            _ => "INFO"
-        };
     }
 }
 

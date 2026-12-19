@@ -2,12 +2,11 @@
  * OA 网页抓取模块
  */
 
+using Microsoft.Extensions.Logging;
 using System.Globalization;
 using System.Net;
-using System.Net.Http;
 using System.Text;
 using System.Text.RegularExpressions;
-using Microsoft.Extensions.Logging;
 
 namespace StuOaMonitor;
 

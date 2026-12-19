@@ -7,9 +7,19 @@
 
 		<ArtifactsPath>$(MSBuildThisFileDirectory)build</ArtifactsPath>
 
-		<!-- 不自动生成 AssemblyInfo，现代SDK风格默认，显式写出来更稳 -->
+		<!-- 控制部分程序集元数据自动生成 -->
         <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+
+        <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+        <Version>1.2.0</Version>
 	</PropertyGroup>
+
+    <ItemGroup>
+        <!-- 定义程序集的 GUID -->
+        <AssemblyAttribute Include="System.Runtime.InteropServices.GuidAttribute">
+            <_Parameter1>E3B7A1C9-5F2D-4B8E-9C6A-1D0F8E2B4A7C</_Parameter1>
+        </AssemblyAttribute>
+    </ItemGroup>
 
 	<PropertyGroup Condition="'$(Configuration)' == 'Release'">
 		<DebugSymbols>false</DebugSymbols>
@@ -17,9 +27,5 @@
 		<!-- Release 优化，适合桌面程序 -->
         <Optimize>true</Optimize>
 	</PropertyGroup>
-
-    <PropertyGroup>
-        <Version>1.0.1</Version>
-    </PropertyGroup>
 
 </Project>

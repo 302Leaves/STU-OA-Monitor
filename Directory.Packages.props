@@ -1,0 +1,16 @@
+<Project>
+    <PropertyGroup>
+        <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    </PropertyGroup>
+
+    <!-- 依赖 -->
+    <ItemGroup>
+        <!-- ✅ 纯 WPF 托盘库，.NET 6+ 兼容，.NET 10 OK -->
+        <PackageVersion Include="H.NotifyIcon.Wpf" Version="2.1.3" />
+
+        <!-- ✅ log库，net8‑net10 WPF -->
+        <PackageVersion Include="Microsoft.Extensions.Hosting" Version="9.0.0" />
+        <PackageVersion Include="Microsoft.Extensions.Logging" Version="9.0.0" />
+        <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.0" />
+    </ItemGroup>
+</Project>

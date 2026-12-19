@@ -2,10 +2,8 @@
  * OA 业务服务层
  */
 
-using System.IO;
-using System.Text.Json;
-using System.Threading;
 using Microsoft.Extensions.Logging;
+using System.Text.Json;
 
 namespace StuOaMonitor;
 
@@ -18,7 +16,7 @@ public class OaService
     /// <summary>检查消息参数：指定日期 的最近'几'天</summary>
     public int Days { get; set; }
 
-    /// <summary>检查间隔，单位为秒</summary>
+    /// <summary>检查间隔，单位为分钟</summary>
     public int Interval { get; set; }
 
     /// <summary>检查消息参数：指定的最早日期</summary>
@@ -54,24 +52,29 @@ public class OaService
     /// <summary>pending 合并标志：1 表示"有检查在跑期间又收到请求，当前结束后补跑一次"</summary>
     private int _pendingCheck;
 
-    public OaService(int days, int interval, string? earliestDate, string outDir, ILoggerFactory factory)
+    private readonly ILogger<OaService> _logger;
+
+    public OaService(int days, int interval, string? earliestDate, string outDir)
     {
         Days = days;
         Interval = interval;
         EarliestDate = earliestDate;
         OutDir = outDir;
 
+        _logger = AppLog.GetLogger<OaService>();
+
         LoadExistingUrls();
-        _logger = factory.CreateLogger<OaService>();
     }
 
     /// <summary>是否已收到停止信号</summary>
     public bool IsStopped => _stopCts.IsCancellationRequested;
 
     /// <summary>请求停止后台轮询。幂等；不影响当前已进入的检查。</summary>
-    public void Stop() => _stopCts.Cancel();
-
-    private readonly ILogger<OaService> _logger;
+    public void Stop()
+    {
+        _logger.LogInformation("收到停止信号，后台轮询即将退出");
+        _stopCts.Cancel();
+    }
 
     /// <summary>
     /// 从本地输出目录恢复已抓取 URL 集合：
@@ -85,7 +88,11 @@ public class OaService
     private void LoadExistingUrls()
     {
         OnStatusChanged?.Invoke("正在加载本地已抓取记录");
-        if (!Directory.Exists(OutDir)) return;
+        if (!Directory.Exists(OutDir))
+        {
+            _logger.LogInformation("输出目录不存在，跳过本地记录恢复：{Dir}", OutDir);
+            return;
+        }
 
         var metaDir = Path.Combine(OutDir, "meta");
         if (Directory.Exists(metaDir))
@@ -99,8 +106,13 @@ public class OaService
                     if (list != null)
                         foreach (var u in list)
                             SeenUrls.Add(u);
+                    else
+                        _logger.LogWarning("meta 文件内容为 null，已跳过：{File}", fname);
                 }
-                catch { /* 忽略损坏文件 */ }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning("读取 meta 文件失败，已跳过：{File}，{Msg}", fname, ex.Message);
+                }
             }
         }
 
@@ -108,7 +120,8 @@ public class OaService
         var indexPath = Path.Combine(OutDir, "index.json");
         if (File.Exists(indexPath))
         {
-            try { _ = File.ReadAllText(indexPath); } catch { }
+            try { _ = File.ReadAllText(indexPath); }
+            catch (Exception ex) { _logger.LogDebug("读取 index.json 失败（不影响功能）：{Msg}", ex.Message); }
         }
 
         var htmlDir = Path.Combine(OutDir, "html");
@@ -123,14 +136,19 @@ public class OaService
                     foreach (var u in Renderer.ExtractUrls(content))
                         SeenUrls.Add(u);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning("解析 html 文件失败，已跳过：{File}，{Msg}", fname, ex.Message);
+                }
             }
         }
+        _logger.LogInformation("本地已抓取记录恢复完成，共 {Count} 条已见 URL", SeenUrls.Count);
     }
 
     /// <summary>初始化种子抓取：程序启动首次抓取，补全历史、标记已读，写入本地文件。</summary>
     public async Task SeedAsync()
     {
+        _logger.LogInformation("开始初始化种子抓取……");
         OnStatusChanged?.Invoke("正在初始化抓取……");
         await RunCheckCoreAsync().ConfigureAwait(false);
     }
@@ -182,6 +200,7 @@ public class OaService
             // 门锁着：记为"待补一次"。多次点击自动合并为 1
             // 有检查在跑，记一笔"待补一次"；多次请求合并为一次
             Interlocked.Exchange(ref _pendingCheck, 1);
+            _logger.LogDebug("请求立即检查时，已有检查在进行，本次请求合并为补跑一次");
         }
     }
 
@@ -200,7 +219,7 @@ public class OaService
         catch (Exception e)
         {
             // 网络问题：保留旧 latest_items，并触发 GUI 恢复稳态
-            _logger.LogError($"单次检查抓取异常: {e.Message}");
+            _logger.LogError(e, "单次检查抓取异常（Days={Days}, EarliestDate={EarliestDate}）", Days, EarliestDate);
             OnItemsReady?.Invoke(LatestItems);
             return;
         }
@@ -219,7 +238,10 @@ public class OaService
         OnItemsReady?.Invoke(LatestItems);   // 无新消息也刷新 GUI
 
         if (newItems.Count > 0)
+        {
+            _logger.LogInformation("发现 {Count} 条新消息", newItems.Count);
             OnNewItems?.Invoke(newItems);
+        }
 
         var newDates = newItems
             .Where(x => !string.IsNullOrEmpty(x.Date))
@@ -240,9 +262,12 @@ public class OaService
             while (!_stopCts.IsCancellationRequested)
             {
                 try { await RequestCheckAsync().ConfigureAwait(false); }
-                catch (Exception e) { _logger.LogError($"轮询检查异常: {e.Message}"); }
+                catch (Exception e)
+                {
+                    _logger.LogError(e, "单次检查抓取异常（Days={Days}, EarliestDate={EarliestDate}）", Days, EarliestDate);
+                }
 
-                for (var i = 0; i < Interval; i++)
+                for (var i = 0; i < (Interval * 60); i++)
                 {
                     if (_stopCts.IsCancellationRequested) return;
                     try { await Task.Delay(1000, _stopCts.Token).ConfigureAwait(false); }
@@ -265,10 +290,14 @@ public class OaService
         foreach (var kv in groups)
         {
             if (!onlyDates.Contains(kv.Key)) continue;
-            try { Renderer.RenderDay(kv.Key, kv.Value, OutDir); }
+            try
+            {
+                Renderer.RenderDay(kv.Key, kv.Value, OutDir);
+                _logger.LogDebug("已写入 {Date} 的本地文件，共 {Count} 条", kv.Key, kv.Value.Count);
+            }
             catch (Exception e)
             {
-                _logger.LogWarning($"写入 {kv.Key} html 与 json 文件失败：{e.Message}");
+                _logger.LogWarning(e, "写入 {Date} html 与 json 文件失败", kv.Key);
             }
         }
     }

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -6,7 +7,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using Microsoft.Extensions.Logging;
 
 namespace StuOaMonitor;
 
@@ -23,7 +23,6 @@ public partial class MainWindow : Window
     private readonly OaService _service;
     private readonly DesktopNotificationService _notification;
     private readonly TrayApp _tray;
-    private SettingsWindow? _settingsWindow;
 
     /// <summary>最早日期 字符串</summary>
     private string? _earliestDate;
@@ -31,40 +30,239 @@ public partial class MainWindow : Window
     /// <summary>允许主窗口关闭的标志</summary>
     private volatile bool _allowClose;
 
+    /// <summary>主窗口置顶的标志</summary>
+    private bool _isTopmost;
+
+    /// <summary>主窗口固定窗口大小的标志</summary>
+    private bool _isFixedSize;
+
+    /// <summary>主窗口记录窗口位置与大小的标志</summary>
+    private bool _isRememberBounds;
+
+    /// <summary>主窗口最大化的标志</summary>
+    private bool _isMaximized;
+
+    /// <summary>
+    /// 窗口的位置大小信息，用于初始化窗口位置，以及退出时记录窗口信息
+    /// </summary>
+    private struct WindowsPosition
+    {
+        public static double Left;
+        public static double Top;
+        public static double Width;
+        public static double Height;
+    }
+
     public MainWindow(OaService service, ILoggerFactory factory)
     {
         InitializeComponent();
         // _factory = factory;
-        _logger = factory.CreateLogger<MainWindow>();  // 用实例字段，删掉静态字段
+        _logger = factory.CreateLogger<MainWindow>();
+
+        // 默认选中“消息”，会触发 OnNavSelectionChanged 设置可见性
+        NavList.SelectedIndex = 0;
 
         _service = service;
 
         var cfg = Config.Load();
         _earliestDate = NormalizeDateString(Config.GetString(cfg, "earliest_date", ""));
 
+        _isTopmost = Config.GetBool(cfg, "window_topmost", false);
+        _isFixedSize = Config.GetBool(cfg, "window_fixed_size", false);
+        _isRememberBounds = Config.GetBool(cfg, "window_remember_bounds", false);
+        _isMaximized = Config.GetBool(cfg, "window_maximized", false);
+
+        WindowsPosition.Left = Config.GetDouble(cfg, "window_left", 0);
+        WindowsPosition.Top = Config.GetDouble(cfg, "window_top", 0);
+        WindowsPosition.Width = Config.GetDouble(cfg, "window_width", 0);
+        WindowsPosition.Height = Config.GetDouble(cfg, "window_height", 0);
+
         _notification = new DesktopNotificationService(factory.CreateLogger<DesktopNotificationService>());
 
-        Title = $"汕头大学 OA 通知汇总 {Version.Display}";
+        // Title = $"汕头大学 OA 通知汇总 {Version.Display}";
+
+        // ★ 注入设置页依赖（必须在 _service / _earliestDate 赋值之后）
+        SettingsPage.Initialize(_service, _earliestDate);
 
         // 将回调绑定到 UI Dispatcher —— 后台线程 → 主线程
         _service.OnNewItems = items =>
-            Dispatcher.BeginInvoke(new Action(() => HandleNewItems(items)));
+            MessagesPage.Dispatcher.BeginInvoke(new Action(() => HandleNewItems(items)));
         _service.OnStatusChanged = text =>
-            Dispatcher.BeginInvoke(new Action(() => StatusText.Text = text));
+            MessagesPage.Dispatcher.BeginInvoke(new Action(() => MessagesPage.StatusText.Text = text));
         _service.OnItemsReady = _ =>
-            Dispatcher.BeginInvoke(new Action(RefreshGui));
+            MessagesPage.Dispatcher.BeginInvoke(new Action(RefreshGui));
 
         _tray = new TrayApp(
-            tooltip: "OA 通知监控",
-            onClick: () => Dispatcher.BeginInvoke(new Action(ShowMainWindow)),
-            onQuit: () => Dispatcher.BeginInvoke(new Action(RequestQuit)),
-            onMenuCheck: () => Dispatcher.BeginInvoke(new Action(RequestCheck)),
+            tooltip: AppResources.AppDisplayName,
+            onClick: () => MessagesPage.Dispatcher.BeginInvoke(new Action(ShowMainWindow)),
+            onQuit: () => MessagesPage.Dispatcher.BeginInvoke(new Action(RequestQuit)),
+            onMenuCheck: () => MessagesPage.Dispatcher.BeginInvoke(new Action(RequestCheck)),
             factory.CreateLogger<TrayApp>()
             );
 
         _notification.Backend = _tray;
 
-        StatusText.Text = $"就绪 · 范围：{GetRangeText()}";
+        MessagesPage.StatusText.Text = $"就绪 · 范围：{GetRangeText()}";
+
+        // 绑定窗口关闭事件
+        this.Closing += MainWindow_Closing;
+
+        // 在窗口初始化但尚未显示时触发
+        // 用于设置窗口属性
+        this.SourceInitialized += MainWindow_SourceInitialized;
+    }
+
+    /// <summary>
+    /// 自定义 窗口关闭函数
+    /// </summary>
+    /// <param name="sender"></param>
+    /// <param name="e"></param>
+    private void MainWindow_Closing(object? sender, CancelEventArgs e)
+    {
+        var cfg = Config.Load();
+
+        // 1. 判断窗口当前是否处于最大化状态
+        if (this.WindowState == WindowState.Maximized)
+        {
+            // 如果最大化了，我们需要获取它"还原"时的真实尺寸和位置
+            // RestoreBounds 会返回最大化之前的 Rectangle 结构
+            var restoreRect = this.RestoreBounds;
+
+            Config.SetDouble(cfg, "window_left", restoreRect.X);
+            Config.SetDouble(cfg, "window_top", restoreRect.Y);
+            Config.SetDouble(cfg, "window_width", restoreRect.Width);
+            Config.SetDouble(cfg, "window_height", restoreRect.Height);
+
+            // 额外记录一个状态，下次启动时依然是最大化
+            Config.SetBool(cfg, "window_maximized", true);
+        }
+        else
+        {
+            // 2. 正常状态，直接读取当前的位置和大小
+            Config.SetDouble(cfg, "window_left", this.Left);
+            Config.SetDouble(cfg, "window_top", this.Top);
+            Config.SetDouble(cfg, "window_width", this.Width);
+            Config.SetDouble(cfg, "window_height", this.Height);
+
+            Config.SetBool(cfg, "window_maximized", false);
+        }
+
+        // 3. 将数据写入本地文件
+        Config.Save(cfg);
+    }
+
+    /// <summary>
+    /// 根据配置设置主窗口的窗口属性
+    /// </summary>
+    /// <param name="sender"></param>
+    /// <param name="e"></param>
+    private void MainWindow_SourceInitialized(object? sender, EventArgs e)
+    {
+        this.Topmost = _isTopmost;
+        if (_isFixedSize) this.ResizeMode = ResizeMode.CanMinimize;
+        else this.ResizeMode = ResizeMode.CanResize;
+
+        // 当“记录窗口的位置与大小”，需要恢复到上次的
+        if (_isRememberBounds)
+        {
+            // 不合法时，修改为最小值
+            if (!IsValidWidth(WindowsPosition.Width)) WindowsPosition.Width = (double)this.GetValue(MinWidthProperty);
+            if (!IsValidHeight(WindowsPosition.Height)) WindowsPosition.Height = (double)this.GetValue(MinHeightProperty);
+
+            this.Width = WindowsPosition.Width;
+            this.Height = WindowsPosition.Height;
+
+            if (!IsValidPosition(
+                    WindowsPosition.Left,
+                    WindowsPosition.Top,
+                    WindowsPosition.Width,
+                    WindowsPosition.Height))
+            {
+                // 当位置非法时，回退为居中显示
+                CenterWindow(WindowsPosition.Width, WindowsPosition.Height);
+            }
+            else
+            {
+                // 值合法
+                this.Left = WindowsPosition.Left;
+                this.Top = WindowsPosition.Top;
+            }
+        }
+        else CenterWindow(
+            (double)this.GetValue(WidthProperty),
+            (double)this.GetValue(HeightProperty)); // 不用记录，则不用恢复，回退为居中显示
+
+        if (_isMaximized) this.WindowState = WindowState.Maximized;
+    }
+
+    /// <summary>
+    /// 居中显示窗口
+    /// </summary>
+    private void CenterWindow(double winW, double winH)
+    {
+        // this.WindowStartupLocation = WindowStartupLocation.Manual;
+
+        // SystemParameters.WorkArea 返回的是主显示器的工作区（设备无关像素）
+        Rect workArea = SystemParameters.WorkArea;
+
+        this.Left = (workArea.Width - winW) / 2;
+        this.Top = (workArea.Height - winH) / 2;
+    }
+
+    /// <summary>
+    /// 校验保存的窗口位置是否合法且在当前屏幕可视范围内
+    /// </summary>
+    /// <param name="left"></param>
+    /// <param name="top"></param>
+    /// <param name="width"></param>
+    /// <param name="height"></param>
+    /// <returns></returns>
+    private static bool IsValidPosition(double left, double top, double width, double height)
+    {
+        // 基础校验：位置不能为负数或 NaN
+        if (double.IsNaN(left) || double.IsNaN(top) || left <= 0 || top <= 0)
+            return false;
+
+        // 获取当前屏幕的工作区域（排除了任务栏的区域）
+        Rect workArea = SystemParameters.WorkArea;
+
+        // 边界校验：
+        // 1. 窗口的左上角不能完全超出屏幕右/下边界
+        // 2. 窗口的右下角不能完全超出屏幕左/上边界
+        // 只要满足以下条件，说明窗口至少有一部分是可见的
+
+        bool isWithinHorizontal = (left < workArea.Right) && (left + width > workArea.Left);
+        bool isWithinVertical = (top < workArea.Bottom) && (top + height > workArea.Top);
+
+        return isWithinHorizontal && isWithinVertical;
+    }
+
+    /// <summary>
+    /// 校验 width 是否合法且大于最小值
+    /// </summary>
+    /// <param name="width"></param>
+    /// <returns></returns>
+    private bool IsValidWidth(double width)
+    {
+        // 基础校验：宽高不能为负数或 NaN
+        if (double.IsNaN(width) || width <= 0) return false;
+
+        double xamlMinWidth = (double)this.GetValue(MinWidthProperty);
+        return width > xamlMinWidth;
+    }
+
+    /// <summary>
+    /// 校验 height 是否合法且大于最小值
+    /// </summary>
+    /// <param name="height"></param>
+    /// <returns></returns>
+    private bool IsValidHeight(double height)
+    {
+        // 基础校验：宽高不能为负数或 NaN
+        if (double.IsNaN(height) || height <= 0) return false;
+
+        double xamlMinHeight = (double)this.GetValue(MinHeightProperty);
+        return height > xamlMinHeight;
     }
 
     // ---------- 日期 / 范围工具 ----------
@@ -104,8 +302,8 @@ public partial class MainWindow : Window
     private void RefreshGui()
     {
         var items = _service.LatestItems;
-        ItemsGrid.ItemsSource = items.ToList();   // 复制以避免潜在并发修改
-        StatusText.Text =
+        MessagesPage.ItemsGrid.ItemsSource = items.ToList();   // 复制以避免潜在并发修改
+        MessagesPage.StatusText.Text =
             $"最近更新 {DateTime.Now:HH:mm:ss} · 共 {items.Count} 条 · 范围：{GetRangeText()}";
     }
 
@@ -122,9 +320,10 @@ public partial class MainWindow : Window
     /// <summary>
     /// 托盘单击的回调：显示主窗口
     /// </summary>
-    private void ShowMainWindow()
+    public void ShowMainWindow()
     {
-        Show();
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
         Topmost = true;
         Topmost = false;
@@ -172,19 +371,17 @@ public partial class MainWindow : Window
     }
 
     // ---------- 工具栏按钮 ----------
+
     /// <summary>
-    /// 发送测试通知 按钮 的回调
+    /// 发送测试消息（供 MessagesView 转调）
     /// </summary>
-    /// <param name="sender"></param>
-    /// <param name="e"></param>
-    private void OnTestNotification(object sender, RoutedEventArgs e)
+    public void HandleTestNotification()
     {
         var ok = _notification.NotifyTest();
-        StatusText.Text = ok
+        MessagesPage.Status = ok
             ? $"已发送测试通知 · {DateTime.Now:HH:mm:ss}"
             : "测试通知发送失败（托盘未就绪或系统通知被关闭）";
 
-        // 2500ms 后自动恢复稳态状态栏
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2500) };
         timer.Tick += (_, _) =>
         {
@@ -197,54 +394,78 @@ public partial class MainWindow : Window
     /// <summary>
     /// 立即检查 按钮 的回调
     /// </summary>
-    /// <param name="sender"></param>
-    /// <param name="e"></param>
-    private void OnCheckNow(object sender, RoutedEventArgs e) => RequestCheck();
+    public void HandleCheckNow() => RequestCheck();
 
     /// <summary>
-    /// 隐藏到托盘 按钮 的回调
+    /// 设置界面的 回调：保存新的爬取范围到配置文件，并重新检查消息。
+    /// 日期与天数互斥：<paramref name="newEarliestDate"/> 为空（null）时按 <paramref name="days"/> 天回退。
     /// </summary>
-    /// <param name="sender"></param>
-    /// <param name="e"></param>
-    private void OnHideToTray(object sender, RoutedEventArgs e) => Hide();
-
-    /// <summary>
-    /// 打开设置 的回调
-    /// </summary>
-    /// <param name="sender"></param>
-    /// <param name="e"></param>
-    private void OnOpenSettings(object sender, RoutedEventArgs e)
+    /// <param name="newEarliestDate">新的最早日期（yyyy-MM-dd）；null 表示按天数</param>
+    /// <param name="days">抓取最近多少天；日期模式下不生效但会保留</param>
+    public void ApplySettings(string? newEarliestDate, int days, int interval)
     {
-        if (_settingsWindow != null && _settingsWindow.IsLoaded)
-        {
-            _settingsWindow.Activate();
-            return;
-        }
+        // 兜底
+        if (days < 1) days = 1;
+        if (interval < 1) interval = 1;
 
-        _settingsWindow = new SettingsWindow(this, _service, _earliestDate)
-        {
-            Owner = this,
-        };
-        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
-        _settingsWindow.ShowDialog();
-    }
-
-    /// <summary>由 SettingsWindow 回调：保存新配置到配置文件中，并重新检查消息。</summary>
-    public void ApplySettings(string? newEarliestDate)
-    {
         // 同步更新业务服务的抓取边界，让"立即检查"用新值
         // 避免检查使用旧值，导致配置不即时生效
         _service.EarliestDate = newEarliestDate;
+        _service.Days = days;
+        _service.Interval = interval;
 
         // 同步更新本地字段（用于状态栏 GetRangeText 显示）
         _earliestDate = newEarliestDate;
         var cfg = Config.Load();
         Config.SetString(cfg, "earliest_date", newEarliestDate ?? "");
+        Config.SetInt(cfg, "days", days);
+        Config.SetInt(cfg, "check_interval_minutes", interval);
         Config.Save(cfg);
 
-        _logger.LogInformation("设置保存成功");
-        StatusText.Text = $"设置已保存（{GetRangeText()}），正在重新检查……";
+        _logger.LogInformation($"设置保存成功：{GetRangeText()}");
+        MessagesPage.StatusText.Text = $"设置已保存（{GetRangeText()}），正在重新检查……";
         RequestCheck();
+    }
+
+    /// <summary>
+    /// 设置界面的 回调
+    /// </summary>
+    /// <param name="isTopmost"></param>
+    /// <param name="isRememberBounds"></param>
+    /// <param name="isFixedSize"></param>
+    public void ApplyWindowSettings(bool isTopmost, bool isRememberBounds, bool isFixedSize)
+    {
+        _isTopmost = isTopmost;
+        _isRememberBounds = isRememberBounds;
+        _isFixedSize = isFixedSize;
+
+        // 保存到配置
+        var cfg = Config.Load();
+        Config.SetBool(cfg, "window_topmost", isTopmost);
+        Config.SetBool(cfg, "window_remember_bounds", isRememberBounds);
+        Config.SetBool(cfg, "window_fixed_size", isFixedSize);
+        Config.Save(cfg);
+
+        // 应用到窗口
+        this.Topmost = isTopmost;
+        if (_isFixedSize) this.ResizeMode = ResizeMode.CanMinimize;
+        else this.ResizeMode = ResizeMode.CanResize;
+    }
+
+    /// <summary>
+    /// 主窗口展示页面变化
+    /// </summary>
+    /// <param name="sender"></param>
+    /// <param name="e"></param>
+    private void OnNavSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (NavList.SelectedItem is not ListBoxItem item) return;
+
+        var tag = item.Tag as string;
+
+        MessagesPage.Visibility = tag == "messages" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
+        AboutPage.Visibility = tag == "about" ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // ---------- 表格交互 ----------
@@ -253,7 +474,7 @@ public partial class MainWindow : Window
     /// </summary>
     /// <param name="sender"></param>
     /// <param name="e"></param>
-    private void OnItemDoubleClick(object sender, MouseButtonEventArgs e)
+    public void HandleItemDoubleClick(object sender, MouseButtonEventArgs e)
     {
         // ── 1. 找 DataGridCell（Visual 树里向上）
         DependencyObject? src = e.OriginalSource as DependencyObject;
