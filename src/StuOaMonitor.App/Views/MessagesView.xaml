@@ -4,6 +4,7 @@
              FontFamily="Microsoft YaHei UI"
              UseLayoutRounding="True"
              TextOptions.TextFormattingMode="Display">
+    
     <UserControl.Resources>
         <!-- 工具栏按钮：与设置页按钮视觉一致 -->
         <Style x:Key="ToolButtonStyle" TargetType="Button">
@@ -43,6 +44,31 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <!-- 行：交替行浅灰、悬停浅灰、选中浅蓝 -->
+        <Style x:Key="MessageRowStyle" TargetType="DataGridRow">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <!-- 悬停 0.2 秒后弹出 -->
+            <Setter Property="ToolTipService.InitialShowDelay" Value="200"/>
+            <Style.Triggers>
+                <!-- 交替行：最低优先级 -->
+                <Trigger Property="ItemsControl.AlternationIndex" Value="1">
+                    <Setter Property="Background" Value="#FAFBFC"/>
+                </Trigger>
+
+                <!-- 悬停：中等优先级 -->
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#F1F3F5"/>
+                </Trigger>
+
+                <!-- 选中：最高优先级，放最后，且不依赖键盘焦点 -->
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#2563EB"/>
+                    <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
     </UserControl.Resources>
 
@@ -85,38 +111,175 @@
                       IsReadOnly="True"
                       CanUserAddRows="False"
                       CanUserDeleteRows="False"
+                      CanUserResizeRows="False"
+                      CanUserReorderColumns="True"
+                      CanUserResizeColumns="True"
+                      CanUserSortColumns ="False"
                       HeadersVisibility="Column"
                       GridLinesVisibility="Horizontal"
-                      RowHeight="26"
+                      HorizontalGridLinesBrush="#F1F3F5"
+                      VerticalGridLinesBrush="Transparent"
+                      RowHeight="34"
+                      ColumnHeaderHeight="38"
                       SelectionMode="Single"
                       SelectionUnit="FullRow"
-                      MouseDoubleClick="OnItemDoubleClick">
+                      Background="White"
+                      BorderThickness="0"
+                      AlternationCount="2"
+                      RowStyle="{StaticResource MessageRowStyle}"
+                      ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                      ScrollViewer.VerticalScrollBarVisibility="Auto"
+                      MouseDoubleClick="OnItemDoubleClick"
+                      PreviewKeyDown="OnItemPreviewKeyDown"
+                      PreviewMouseRightButtonDown="OnItemPreviewMouseRightButtonDown"
+                      ContextMenuOpening="OnItemsGridContextMenuOpening">
+
+                <DataGrid.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="使用默认浏览器打开" Click="OnContextOpen"/>
+                        <Separator/>
+                        <MenuItem Header="复制网页链接" Click="OnContextCopyUrl"/>
+                        <MenuItem Header="复制标题" Click="OnContextCopyTitle"/>
+                    </ContextMenu>
+                </DataGrid.ContextMenu>
+
                 <DataGrid.Resources>
+                    <!-- 表头：浅灰底、加粗、底边分隔、左对齐、垂直居中 -->
                     <Style TargetType="DataGridColumnHeader">
-                        <Setter Property="Padding" Value="6,4"/>
+                        <Setter Property="Background" Value="#F8FAFC"/>
+                        <Setter Property="Foreground" Value="#4B5563"/>
+                        <Setter Property="FontSize" Value="12.5"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                        <Setter Property="Padding" Value="12,0"/>
+                        <Setter Property="BorderBrush" Value="#E5E7EB"/>
+                        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+                        <Setter Property="VerticalContentAlignment" Value="Center"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="DataGridColumnHeader">
+                                    <Grid>
+                                        <Border Background="{TemplateBinding Background}"
+                                                BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}"
+                                                SnapsToDevicePixels="True">
+                                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                              RecognizesAccessKey="True"/>
+                                        </Border>
+
+                                        <!-- 列间竖线：右侧 1px，上下留 8px 更精致 -->
+                                        <Border x:Name="ColumnSeparator"
+                                                HorizontalAlignment="Right"
+                                                Width="3"
+                                                Background="#E5E7EB"
+                                                Margin="0,0,0,0"
+                                                IsHitTestVisible="False"/>
+
+                                        <!-- 左边界拖拽手柄：调整左侧列宽 -->
+                                        <Thumb x:Name="PART_LeftHeaderGripper"
+                                               HorizontalAlignment="Left"
+                                               Width="8"
+                                               Cursor="SizeWE"
+                                               Background="Transparent"
+                                               IsTabStop="False">
+                                            <Thumb.Template>
+                                                <ControlTemplate TargetType="Thumb">
+                                                    <Border Background="Transparent"/>
+                                                </ControlTemplate>
+                                            </Thumb.Template>
+                                        </Thumb>
+
+                                        <!-- 右边界拖拽手柄：调整本列宽度 -->
+                                        <Thumb x:Name="PART_RightHeaderGripper"
+                                               HorizontalAlignment="Right"
+                                               Width="8"
+                                               Cursor="SizeWE"
+                                               Background="Transparent"
+                                               IsTabStop="False">
+                                            <Thumb.Template>
+                                                <ControlTemplate TargetType="Thumb">
+                                                    <Border Background="Transparent"/>
+                                                </ControlTemplate>
+                                            </Thumb.Template>
+                                        </Thumb>
+                                    </Grid>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+
+                    <!-- 单元格：去边框、去焦点虚线、加内边距、选中文字深蓝 -->
+                    <Style TargetType="DataGridCell">
+                        <Setter Property="BorderThickness" Value="0"/>
+                        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                        <Setter Property="Padding" Value="12,0"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="DataGridCell">
+                                    <Border Background="Transparent"
+                                SnapsToDevicePixels="True">
+                                        <ContentPresenter VerticalAlignment="Center"/>
+                                    </Border>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                        <Style.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </Style.Triggers>
                     </Style>
                 </DataGrid.Resources>
+
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="标题"
-                                        Binding="{Binding Title}"
-                                        Width="660"
-                                        IsReadOnly="True"/>
-                    <DataGridTextColumn Header="发布单位"
-                                        Binding="{Binding Department}"
-                                        Width="220"
-                                        IsReadOnly="True"/>
-                    <DataGridTextColumn Header="日期"
-                                        Binding="{Binding Date}"
-                                        Width="100"
-                                        IsReadOnly="True">
+                            Binding="{Binding Title}"
+                            Width="*"
+                            IsReadOnly="True">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock">
-                                <Setter Property="TextAlignment" Value="Center"/>
+                                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                <Setter Property="VerticalAlignment" Value="Center"/>
+                                <Setter Property="ToolTip" Value="{Binding Title}"/>
                             </Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
+
+                    <DataGridTextColumn Header="发布单位"
+                            Binding="{Binding Department}"
+                            Width="200"
+                            IsReadOnly="True">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                <Setter Property="VerticalAlignment" Value="Center"/>
+                                <Setter Property="ToolTip" Value="{Binding Department}"/>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+
+                    <DataGridTextColumn Header="日期"
+                            Binding="{Binding Date}"
+                            Width="100"
+                            IsReadOnly="True">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="TextAlignment" Value="Center"/>
+                                <Setter Property="VerticalAlignment" Value="Center"/>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                        <DataGridTextColumn.HeaderStyle>
+                            <Style TargetType="DataGridColumnHeader"
+                                   BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                            </Style>
+                        </DataGridTextColumn.HeaderStyle>
+                    </DataGridTextColumn>
                 </DataGrid.Columns>
             </DataGrid>
+
         </Border>
     </DockPanel>
 </UserControl>

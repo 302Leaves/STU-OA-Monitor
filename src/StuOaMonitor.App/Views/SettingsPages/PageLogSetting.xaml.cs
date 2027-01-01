@@ -90,7 +90,7 @@ public partial class PageLogSetting : Page
             }
             catch (Exception ex)
             {
-                _logger.LogWarning($"保存 log_level 配置失败：{ex.Message}");
+                _logger.LogWarning(ex, "保存 log_level 配置失败");
             }
         }
     }

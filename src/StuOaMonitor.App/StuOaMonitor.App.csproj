@@ -35,13 +35,16 @@
         <!-- 托盘依赖 -->
         <PackageReference Include="H.NotifyIcon.Wpf" />
 
+        <!-- WPF 组件库 -->
+        <PackageReference Include="HandyControl" />
+
         <!-- 日志依赖 -->
         <PackageReference Include="Microsoft.Extensions.Hosting" />
         <PackageReference Include="Microsoft.Extensions.Logging" />
         <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     </ItemGroup>
 
-	<!-- 托盘用图标资源（如果不想准备 ico 文件，删掉这行 + ApplicationIcon 即可用系统默认图标兜底） -->
+	<!-- 图标资源 -->
 	<ItemGroup>
 		<Resource Include="Assets\app.ico" />
 	</ItemGroup>

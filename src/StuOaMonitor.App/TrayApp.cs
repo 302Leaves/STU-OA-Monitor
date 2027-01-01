@@ -81,7 +81,7 @@ public class TrayApp : INotificationBackend, IDisposable
     private void SafeInvoke(Action? cb, string label)
     {
         try { cb?.Invoke(); }
-        catch (Exception e) { _logger.LogWarning($"callback error ({label}): {e.Message}"); }
+        catch (Exception e) { _logger.LogWarning(e, "callback error ({label})", label); }
     }
 
     /// <summary>显示气泡 / Toast 通知（Win10/11 以系统 Toast 呈现）。</summary>
@@ -98,7 +98,7 @@ public class TrayApp : INotificationBackend, IDisposable
         }
         catch (Exception e)
         {
-            _logger.LogWarning($"show_balloon 异常: {e.Message}");
+            _logger.LogWarning(e, "show_balloon 异常");
             return false;
         }
     }

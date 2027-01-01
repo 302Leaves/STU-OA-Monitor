@@ -4,8 +4,9 @@
              FontFamily="Microsoft YaHei UI"
              UseLayoutRounding="True"
              TextOptions.TextFormattingMode="Display">
+    
     <UserControl.Resources>
-        <!-- 左侧导航项：悬停浅灰，选中浅紫底 + 左侧强调条 -->
+        <!-- 左侧导航项：悬停浅灰，选中浅蓝底 + 左侧强调条 -->
         <Style x:Key="NavItemStyle" TargetType="ListBoxItem">
             <Setter Property="Foreground" Value="#374151"/>
             <Setter Property="FontSize" Value="13"/>
@@ -43,9 +44,9 @@
                                 <Setter TargetName="ItemBorder" Property="Background" Value="#F3F4F6"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="ItemBorder" Property="Background" Value="#EEF2FF"/>
-                                <Setter TargetName="AccentBar" Property="Background" Value="#4F46E5"/>
-                                <Setter Property="Foreground" Value="#4338CA"/>
+                                <Setter TargetName="ItemBorder" Property="Background" Value="#EFF6FF"/>
+                                <Setter TargetName="AccentBar" Property="Background" Value="#2563EB"/>
+                                <Setter Property="Foreground" Value="#1D4ED8"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
@@ -150,8 +151,7 @@
         </Grid.ColumnDefinitions>
 
         <Border Grid.Column="0"
-                Margin="0,16,0,16"
-                CornerRadius="8"
+                Margin="0,0,0,0"
                 Background="White"
                 BorderBrush="#E5E7EB"
                 BorderThickness="0,0,1,0">

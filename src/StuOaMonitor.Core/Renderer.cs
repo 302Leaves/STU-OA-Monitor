@@ -177,7 +177,8 @@ $rows
         index[dateStr] = ordered.Count;
         File.WriteAllText(indexPath, JsonSerializer.Serialize(index, IndexJsonOpt), Encoding.UTF8);
 
-        _logger.LogInformation($"已保存：{htmlPath} 和 {metaPath}，共 {ordered.Count} 条");
+        _logger.LogInformation("已保存：{htmlPath} 和 {metaPath}，共 {Count} 条",
+            htmlPath, metaPath, ordered.Count);
         return htmlPath;
     }
 }

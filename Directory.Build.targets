@@ -1,0 +1,29 @@
+<Project>
+    <!-- 定义一个在 Publish 目标之后自动执行的目标 -->
+    <Target Name="ZipPublishOutput" AfterTargets="Publish">
+
+        <!-- 定义 ZIP 文件的输出路径和名称，这里直接取发布文件夹的名字 -->
+        <PropertyGroup>
+            <!-- 1. 去掉末尾分隔符，得到 ...\publish\STU-OA-Monitor-v1.1.0-win-x64-fdd -->
+            <_PublishDirTrimmed>$(PublishDir.TrimEnd('\').TrimEnd('/'))</_PublishDirTrimmed>
+
+            <!-- 2. 取最后一段文件夹名：STU-OA-Monitor-v1.1.0-win-x64-fdd -->
+            <_PublishFolderName>$([System.IO.Path]::GetFileName('$(_PublishDirTrimmed)'))</_PublishFolderName>
+
+            <!-- publish 文件夹路径 -->
+            <PublishRoot>$(PublishDir)..\</PublishRoot>
+            <ZipFileName>$(_PublishFolderName).zip</ZipFileName>
+            <ZipFilePath>$(PublishRoot)$(ZipFileName)</ZipFilePath>
+        </PropertyGroup>
+
+        <!-- 如果已存在的 ZIP 文件，先删除它，防止打包时因文件已存在而失败 -->
+        <Delete Files="$(ZipFilePath)" />
+
+        <!-- 核心步骤：使用 ZipDirectory 任务压缩发布目录 -->
+        <ZipDirectory
+            SourceDirectory="$(PublishDir)"
+            DestinationFile="$(ZipFilePath)"
+            Overwrite="true" />
+
+    </Target>
+</Project>

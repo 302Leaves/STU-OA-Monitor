@@ -83,11 +83,11 @@ public static class Config
         }
         catch (JsonException ex)
         {
-            _logger.LogWarning("配置文件 JSON 解析失败，已回退默认配置：{Msg}", ex.Message);
+            _logger.LogWarning(ex, "配置文件 JSON 解析失败，已回退默认配置");
         }
         catch (Exception ex)
         {
-            _logger.LogWarning("读取配置文件失败，已回退默认配置：{Msg}", ex.Message);
+            _logger.LogWarning(ex, "读取配置文件失败，已回退默认配置");
         }
 
         return cfg;
@@ -119,7 +119,7 @@ public static class Config
         }
         catch (Exception ex)
         {
-            _logger.LogError("保存配置失败：{Path}，{Msg}", ConfigPath, ex.Message);
+            _logger.LogError(ex, "保存配置失败：{Path}", ConfigPath);
             throw;
         }
     }

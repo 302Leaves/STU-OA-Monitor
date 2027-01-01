@@ -1,19 +1,37 @@
+<!-- markdownlint-disable -->
+
+<div align="center">
+<img alt="LOGO" src="./docs/images/app.png" width="256" height="256" />
+
 # STU-OA-Monitor
 
-汕头大学 OA 桌面通知工具
+<br>
+<div>
+    <img alt=".NET" src="https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&logoColor=white">
+    <img alt="C#" src="https://img.shields.io/badge/C%23-12-239120?style=flat-square&logo=c-sharp&logoColor=white">
+</div>
+<div>
+    <img alt="platform" src="https://img.shields.io/badge/platform-Windows_10_%7C_Windows_11-blue?style=flat-square">
+</div>
+<div>
+    <img alt="license" src="https://img.shields.io/github/license/302Leaves/STU-OA-Monitor">
+</div>
 
-## 简介
+<!-- markdownlint-restore -->
+汕头大学 OA 通知提醒助手
 
-基于 .NET 10 + WPF 的 Windows 托盘应用，定时拉取汕头大学 OA 通知列表，发现新条目时弹出系统通知，并按日期归档为本地 HTML 页面。
+基于 .NET 10 + WPF 的 Windows 托盘应用
+用来提醒你查收汕头大学 OA 新通知
+
+</div>
 
 ## 功能特性
 
-- 后台定时轮询（默认 10 分钟），支持自定义间隔
+- 后台定时轮询汕头大学 OA 通知（默认 5 分钟），支持自定义间隔
 - 系统托盘常驻，关闭窗口自动隐藏到托盘
 - 新通知通过 Windows 10/11 系统 Toast 提醒，点击则打开 WPF 窗口
-- 按发布日期归档为 HTML（`oa_daily/html/YYYY-MM-DD.html`），可离线查阅
-- 只关注指定日期之后的通知
-- 已读去重：重启后不会重复提醒
+- 按发布日期归档为 HTML（`oa_daily/html/YYYY-MM-DD.html`），可离线查阅消息标题
+- 可以只关注指定日期之后的通知，或者是最近几天的通知，支持自定义
 
 ## 系统要求
 
@@ -55,8 +73,9 @@
 
 ### 参考项目
 
-- 抓取与解析思路： [tszyihuang/STU-OA-Skill](https://github.com/tszyihuang/STU-OA-Skill)
+- 抓取与解析思路：[tszyihuang/STU-OA-Skill](https://github.com/tszyihuang/STU-OA-Skill)
 
 ### 第三方库
 
-- 托盘与通知库： [HavenDV/H.NotifyIcon](https://github.com/HavenDV/H.NotifyIcon)（MIT）。
+- 托盘与通知库：[HavenDV/H.NotifyIcon](https://github.com/HavenDV/H.NotifyIcon)
+- WPF 控件库：[HandyOrg/HandyControl](https://github.com/HandyOrg/HandyControl)

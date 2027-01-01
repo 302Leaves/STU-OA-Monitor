@@ -256,7 +256,7 @@ public partial class PageFetchTime : Page
 
         if (value < IntervalSlider.Minimum || value > IntervalSlider.Maximum)
         {
-            _logger.LogDebug($"检查间隔输入非法（{IntervalSlider.Value}），未保存");
+            _logger.LogDebug("检查间隔输入非法（{Value}），未保存", IntervalSlider.Value);
             ShowError($"检查间隔必须在 {(int)IntervalSlider.Minimum} 到 {(int)IntervalSlider.Maximum} 分钟之间");
             return;
         }
@@ -292,7 +292,7 @@ public partial class PageFetchTime : Page
     {
         if (!TryParseDays(DaysInput.Text, out var days))
         {
-            _logger.LogDebug($"天数输入非法（{DaysInput.Text}），未保存");
+            _logger.LogDebug("天数输入非法（{Text}），未保存", DaysInput.Text);
             ShowError("天数必须是大于 0 的整数，例如 3", DaysInput);
             return;
         }
@@ -318,7 +318,7 @@ public partial class PageFetchTime : Page
         // （日历里的选择已由 DisplayDateEnd 挡住，这里兜住手动输入的文本）
         if (selected > DateTime.Today)
         {
-            _logger.LogDebug($"最早日期输入晚于今天（{DateInput.Text}），未保存");
+            _logger.LogDebug("最早日期输入晚于今天（{Text}），未保存", DateInput.Text);
             ShowError("最早日期不能晚于今天", DateInput);
             return;
         }

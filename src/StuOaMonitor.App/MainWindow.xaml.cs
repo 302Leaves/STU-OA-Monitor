@@ -14,7 +14,7 @@ namespace StuOaMonitor;
 /// GUI 层：全部界面、托盘交互、表格 UI 逻辑；不实现抓取/轮询业务。
 /// 依赖外部传入 OaService 业务服务实例。
 /// </summary>
-public partial class MainWindow : Window
+public partial class MainWindow : HandyControl.Controls.Window
 {
     // private readonly ILoggerFactory _factory; // 持有日志 factory ，暂时不需要
 
@@ -340,7 +340,7 @@ public partial class MainWindow : Window
         _ = Task.Run(async () =>
         {
             try { await _service.RequestCheckAsync().ConfigureAwait(false); }
-            catch (Exception e) { _logger.LogError($"check 异常: {e.Message}"); }
+            catch (Exception e) { _logger.LogError(e, "check 异常"); }
         });
     }
 
@@ -422,7 +422,7 @@ public partial class MainWindow : Window
         Config.SetInt(cfg, "check_interval_minutes", interval);
         Config.Save(cfg);
 
-        _logger.LogInformation($"设置保存成功：{GetRangeText()}");
+        _logger.LogInformation("设置保存成功：{Range}", GetRangeText());
         MessagesPage.StatusText.Text = $"设置已保存（{GetRangeText()}），正在重新检查……";
         RequestCheck();
     }
@@ -476,6 +476,9 @@ public partial class MainWindow : Window
     /// <param name="e"></param>
     public void HandleItemDoubleClick(object sender, MouseButtonEventArgs e)
     {
+        // 只响应左键双击；右键双击不触发打开
+        if (e.ChangedButton != MouseButton.Left) return;
+
         // ── 1. 找 DataGridCell（Visual 树里向上）
         DependencyObject? src = e.OriginalSource as DependencyObject;
         DataGridCell? cell = null;
@@ -486,13 +489,12 @@ public partial class MainWindow : Window
                 ? VisualTreeHelper.GetParent(src)
                 : LogicalTreeHelper.GetParent(src);
         }
-
         if (cell == null) return;
 
         // ── 2. 只处理「标题」列（DisplayIndex == 0）
         if (cell.Column.DisplayIndex != 0) return;
 
-        // ── 3. 找 DataGridRow → 取 Item（比 SelectedItem 可靠）
+        // ── 3. 找 DataGridRow → 取 Item
         DependencyObject? cur = cell;
         DataGridRow? row = null;
         while (cur != null)
@@ -500,17 +502,98 @@ public partial class MainWindow : Window
             if (cur is DataGridRow r) { row = r; break; }
             cur = VisualTreeHelper.GetParent(cur);
         }
-
-        if (row?.Item is not OaItem item || string.IsNullOrEmpty(item.Url)) return;
+        if (row?.Item is not OaItem item) return;
 
         // ── 4. 打开链接
+        OpenItem(item);
+    }
+
+    /// <summary>
+    /// 主窗口表格按下回车：打开当前选中的消息
+    /// </summary>
+    public void HandleItemPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        if (MessagesPage.ItemsGrid.SelectedItem is not OaItem item) return;
+
+        e.Handled = true;   // 阻止 DataGrid 默认的 Enter → 选中行下移
+        OpenItem(item);
+    }
+
+    /// <summary>
+    /// 用默认浏览器打开一条 OA 消息的链接
+    /// </summary>
+    private void OpenItem(OaItem item)
+    {
+        if (string.IsNullOrEmpty(item.Url)) return;
         try
         {
             Process.Start(new ProcessStartInfo(item.Url) { UseShellExecute = true });
         }
         catch (Exception ex)
         {
-            _logger.LogWarning($"打开链接失败: {ex.Message}");
+            _logger.LogWarning(ex, "打开链接失败");
         }
+    }
+
+    /// <summary>
+    /// 表格右键按下：选中鼠标所在的行，确保右键菜单操作正确的项
+    /// </summary>
+    public void HandleItemPreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        DependencyObject? src = e.OriginalSource as DependencyObject;
+        DataGridRow? row = null;
+        while (src != null)
+        {
+            if (src is DataGridRow r) { row = r; break; }
+            src = (src is Visual || src is System.Windows.Media.Media3D.Visual3D)
+                ? VisualTreeHelper.GetParent(src)
+                : LogicalTreeHelper.GetParent(src);
+        }
+        if (row != null)
+        {
+            row.IsSelected = true;
+            MessagesPage.ItemsGrid.SelectedItem = row.Item;
+        }
+    }
+
+    /// <summary>
+    /// 上下文菜单即将打开：没有选中项时不显示（右键空白区域且无选中行）
+    /// </summary>
+    public void HandleContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (MessagesPage.ItemsGrid.SelectedItem is not OaItem)
+            e.Handled = true;
+    }
+
+    /// <summary>
+    /// 右键菜单：用默认浏览器打开
+    /// </summary>
+    public void HandleContextOpen(object sender, RoutedEventArgs e)
+    {
+        if (MessagesPage.ItemsGrid.SelectedItem is OaItem item)
+            OpenItem(item);
+    }
+
+    /// <summary>
+    /// 右键菜单：复制网页链接
+    /// </summary>
+    public void HandleContextCopyUrl(object sender, RoutedEventArgs e)
+    {
+        if (MessagesPage.ItemsGrid.SelectedItem is not OaItem item) return;
+        if (string.IsNullOrEmpty(item.Url)) return;
+        try { Clipboard.SetText(item.Url); }
+        catch (Exception ex) { _logger.LogWarning(ex, "复制链接失败"); }
+    }
+
+    /// <summary>
+    /// 右键菜单：复制标题
+    /// </summary>
+    public void HandleContextCopyTitle(object sender, RoutedEventArgs e)
+    {
+        if (MessagesPage.ItemsGrid.SelectedItem is not OaItem item) return;
+        if (string.IsNullOrEmpty(item.Title)) return;
+        try { Clipboard.SetText(item.Title); }
+        catch (Exception ex) { _logger.LogWarning(ex, "复制标题失败"); }
     }
 }

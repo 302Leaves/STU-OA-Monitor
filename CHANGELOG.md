@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- 加入鼠标悬停在消息上显示提示的功能
+- 选中消息后按下回车键可以直接用默认浏览器打开消息
+- 消息表单增加右键菜单，包含"使用默认浏览器打开"、"复制网页链接"、"复制标题"按钮
+- 加入`docs`文件夹用于存放与`README.md`相关的文件
+
+### Fixed
+- 修复右键双击消息也能打开消息的错误
+
+### Changed
+- 引入`HandyControl`为 WPF 控件库，改善 UI 显示
+- 消息表单始终填满窗口，使得消息表单的文字不会超出窗口
+- 统一日志输出的模板，不再使用 ex.Message，而是使用ex
+- 引入`Directory.Build.targets`，用于在发布后自动打包压缩包
+- 更新`README.md`中部分功能的说明，并优化显示
+- 显式指定`C#`版本为`14.0`
+
+### Removed
+- 禁用消息表格中双击表头对消息进行排序的功能
+- 移除消息表格的水平滚动条
+
 ## [1.1.0] - 2026-12-19
 
 ### Added

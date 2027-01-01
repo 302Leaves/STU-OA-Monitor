@@ -111,7 +111,7 @@ public class OaService
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogWarning("读取 meta 文件失败，已跳过：{File}，{Msg}", fname, ex.Message);
+                    _logger.LogWarning(ex, "读取 meta 文件失败，已跳过：{File}", fname);
                 }
             }
         }
@@ -121,7 +121,7 @@ public class OaService
         if (File.Exists(indexPath))
         {
             try { _ = File.ReadAllText(indexPath); }
-            catch (Exception ex) { _logger.LogDebug("读取 index.json 失败（不影响功能）：{Msg}", ex.Message); }
+            catch (Exception ex) { _logger.LogDebug(ex, "读取 index.json 失败（不影响功能）"); }
         }
 
         var htmlDir = Path.Combine(OutDir, "html");
@@ -138,7 +138,7 @@ public class OaService
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogWarning("解析 html 文件失败，已跳过：{File}，{Msg}", fname, ex.Message);
+                    _logger.LogWarning(ex, "解析 html 文件失败，已跳过：{File}", fname);
                 }
             }
         }

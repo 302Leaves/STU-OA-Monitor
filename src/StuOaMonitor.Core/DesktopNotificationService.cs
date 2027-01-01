@@ -96,20 +96,20 @@ public class DesktopNotificationService
         if (safeMsg.Length > MaxBody) safeMsg = safeMsg[..MaxBody];
 
         if (rawTitle.Length > MaxTitle)
-            _logger.LogDebug($"通知标题被截断，原始长度{rawTitle.Length}，截断至{MaxTitle}字符");
+            _logger.LogDebug("通知标题被截断，原始长度{Length}，截断至{MaxTitle}字符", rawTitle.Length, MaxTitle);
         if (rawMsg.Length > MaxBody)
-            _logger.LogDebug($"通知内容被截断，原始长度{rawMsg.Length}，截断至{MaxBody}字符");
+            _logger.LogDebug("通知内容被截断，原始长度{Length}，截断至{MaxBody}字符", rawMsg.Length, MaxBody);
 
         try
         {
             var ok = _backend!.ShowBalloon(safeTitle, safeMsg);
-            if (ok) _logger.LogInformation($"桌面通知已发送|title:{safeTitle}|msg:{safeMsg}");
-            else _logger.LogWarning($"桌面通知底层调用返回失败|title:{safeTitle}");
+            if (ok) _logger.LogInformation("桌面通知已发送。标题：{Title}；内容：{Msg}", safeTitle, safeMsg);
+            else _logger.LogWarning("桌面通知底层调用返回失败，标题：{Title}", safeTitle);
             return ok;
         }
         catch (Exception e)
         {
-            _logger.LogWarning($"发送桌面通知发生异常: {e.Message}");
+            _logger.LogWarning(e, "发送桌面通知发生异常");
             return false;
         }
     }
@@ -131,7 +131,7 @@ public class DesktopNotificationService
         var body = items.Count == 1
             ? (items[0].Title ?? "")
             : $"{(items[0].Title ?? "")} 等 {items.Count} 条";
-        _logger.LogDebug($"准备触发OA新通知，共{items.Count}条");
+        _logger.LogDebug("准备触发OA新通知，共{Count}条", items.Count);
         return Show(title, body);
     }
 

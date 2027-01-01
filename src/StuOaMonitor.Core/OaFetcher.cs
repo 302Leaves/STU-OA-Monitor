@@ -139,12 +139,12 @@ public static class OaFetcher
             }
             catch (Exception e)
             {
-                _logger.LogWarning($"[警告] 第 {pageIndex} 页请求失败（尝试 {attempt + 1}/3）：{e.Message}");
+                _logger.LogWarning(e, "第{pageIndex}页请求失败（尝试{attempt}/3）", pageIndex, attempt + 1);
                 if (attempt < 2)
                     await Task.Delay(1000 << attempt).ConfigureAwait(false);   // 1s / 2s
             }
         }
-        _logger.LogWarning($"[警告] 第 {pageIndex} 页请求失败（已重试 3 次）");
+        _logger.LogWarning("第{pageIndex}页请求失败（已重试 3 次）", pageIndex);
         return new List<string>();
     }
 
