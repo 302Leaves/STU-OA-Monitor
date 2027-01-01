@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2027-01-01
+
 ### Added
 - 加入鼠标悬停在消息上显示提示的功能
 - 选中消息后按下回车键可以直接用默认浏览器打开消息
@@ -90,7 +92,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - WPF 与 Core 解耦，Core 可以独立复用
 - 支持 Windows 10 / 11，支持 x64 / x86 / ARM64，使用自包含发布，目标机器无需额外安装 .NET
 
-[Unreleased]: https://github.com/302Leaves/STU-OA-Monitor/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/302Leaves/STU-OA-Monitor/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/302Leaves/STU-OA-Monitor/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/302Leaves/STU-OA-Monitor/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/302Leaves/STU-OA-Monitor/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/302Leaves/STU-OA-Monitor/releases/tag/v1.0.0
